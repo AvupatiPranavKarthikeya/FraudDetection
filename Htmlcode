@@ -1,0 +1,222 @@
+import { useEffect, useState } from "react";
+
+// ✅ Use environment variable for backend URL
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+// ✅ Helper function to format currency nicely (Indian format)
+const formatCurrency = (num) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(num);
+
+function App() {
+  const [products, setProducts] = useState([]);
+  const [newProduct, setNewProduct] = useState({
+    name: "",
+    price: "",
+    quantity: "",
+    category: "",
+  });
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(null);
+
+  // 🔍 New: search + filter states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
+  const fetchProducts = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch(`${API_BASE}/products`);
+      const data = await res.json();
+      setProducts(data);
+    } catch (err) {
+      console.error("Error fetching products:", err);
+      setMessage("❌ Failed to load products.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  const handleChange = (e) => {
+    setNewProduct({ ...newProduct, [e.target.name]: e.target.value });
+  };
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch(`${API_BASE}/products`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newProduct),
+      });
+
+      if (res.ok) {
+        setMessage("✅ Product added successfully!");
+        setTimeout(() => setMessage(""), 2000);
+        setNewProduct({ name: "", price: "", quantity: "", category: "" });
+        fetchProducts();
+      } else {
+        setMessage("❌ Failed to add product.");
+        setTimeout(() => setMessage(""), 2000);
+      }
+    } catch (err) {
+      console.error("Error adding product:", err);
+      setMessage("❌ Network error. Could not add product.");
+      setTimeout(() => setMessage(""), 2000);
+    }
+  };
+
+  const confirmDeleteHandler = (id) => {
+    setConfirmDelete(id);
+  };
+
+  const handleDelete = async () => {
+    if (!confirmDelete) return;
+    try {
+      await fetch(`${API_BASE}/products/${confirmDelete}`, { method: "DELETE" });
+      setConfirmDelete(null);
+      fetchProducts();
+    } catch (err) {
+      console.error("Error deleting product:", err);
+      setMessage("❌ Failed to delete product.");
+    }
+  };
+
+  // 🧠 Derived data for filter dropdown
+  const uniqueCategories = [
+    "All",
+    ...new Set(products.map((p) => p.category.trim()).filter(Boolean)),
+  ];
+
+  // 🔍 Filter logic
+  const filteredProducts = products.filter((p) => {
+    const matchesSearch = p.name
+      .toLowerCase()
+      .includes(searchTerm.toLowerCase());
+    const matchesCategory =
+      selectedCategory === "All" || p.category === selectedCategory;
+    return matchesSearch && matchesCategory;
+  });
+
+  return (
+    <div className="app-container">
+      <h1>Product Inventory</h1>
+
+      {loading && <p className="loading-msg">Loading products...</p>}
+      {message && <p className="toast-msg">{message}</p>}
+
+      {/* Add Form */}
+      <form className="product-form" onSubmit={handleAdd}>
+        <input
+          type="text"
+          name="name"
+          placeholder="Name"
+          value={newProduct.name}
+          onChange={handleChange}
+          required
+        />
+        <input
+          type="number"
+          name="price"
+          placeholder="Price"
+          value={newProduct.price}
+          onChange={handleChange}
+          required
+        />
+        <input
+          type="number"
+          name="quantity"
+          placeholder="Quantity"
+          value={newProduct.quantity}
+          onChange={handleChange}
+          required
+        />
+        <input
+          type="text"
+          name="category"
+          placeholder="Category"
+          value={newProduct.category}
+          onChange={handleChange}
+          required
+        />
+        <button className="add-btn" type="submit">
+          Add Product
+        </button>
+      </form>
+
+      {/* 🔍 Search + Filter */}
+      <div className="filter-bar">
+        <input
+          type="text"
+          placeholder="Search by name..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+        <select
+          value={selectedCategory}
+          onChange={(e) => setSelectedCategory(e.target.value)}
+        >
+          {uniqueCategories.map((cat, idx) => (
+            <option key={idx} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Product List */}
+      <div className="product-list">
+        {filteredProducts.map((p) => (
+          <div className="product-card fade-in" key={p.id}>
+            <div className="product-info">
+              <span className="product-name">{p.name}</span>
+              <span>{formatCurrency(p.price * p.quantity)}</span>
+              <span>{p.quantity} pcs</span>
+              <span>{p.category}</span>
+            </div>
+            <button
+              className="delete-btn"
+              onClick={() => confirmDeleteHandler(p.id)}
+            >
+              Delete
+            </button>
+          </div>
+        ))}
+
+        {filteredProducts.length === 0 && !loading && (
+          <p className="no-results">No products match your search.</p>
+        )}
+      </div>
+
+      {/* Confirm Delete Modal */}
+      {confirmDelete && (
+        <div className="modal-overlay">
+          <div className="modal">
+            <p>Are you sure you want to delete this product?</p>
+            <div className="modal-actions">
+              <button
+                className="cancel-btn"
+                onClick={() => setConfirmDelete(null)}
+              >
+                Cancel
+              </button>
+              <button className="confirm-btn" onClick={handleDelete}>
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
